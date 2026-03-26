@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>OMC Automation Tool</title>
+        <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/regression"></script>
+        <script src="https://cdn.tailwindcss.com"></script>
+    </head>
+    <body class="bg-gray-100 p-6">
+        <div class="max-w-6xl mx-auto bg-white shadow-xl rounded-2xl p-6">
+            <h2 class="text-2xl font-bold mb-4 text-center">Full OMC Automation Tool</h2>
+
+            <div class="overflow-x-auto mb-6">
+                <h3 class="text-lg font-semibold mb-2">Terminology</h3>
+                <table class="min-w-full border border-gray-300 mb-4">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="p-2">Symbols</th>
+                            <th class="p-2">Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="px-2">M</td>
+                            <td>Mass of tray (Phase 1)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">m1</td>
+                            <td>Mass of tray + wet soil (Phase 1)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">m2</td>
+                            <td>Mass of tray + dry soil (Phase 1)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">Mm</td>
+                            <td>Mass of moisture</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">Md</td>
+                            <td>Mass of dry soil</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">MC_initial</td>
+                            <td>Initial moisture content (%)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">M_dry</td>
+                            <td>Dry soil mass for water addition (Phase 2)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">W_add</td>
+                            <td>Water to add to reach target moisture (Phase 2)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">mouldMass</td>
+                            <td>Mass of mould (Phase 3)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">mouldPlusSoil</td>
+                            <td>Mass of mould + compacted soil (Phase 3)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">bulkDensity</td>
+                            <td>Bulk density p = M/V (Phase 3)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">W</td>
+                            <td>Mass of tray for Phase 4</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">w1</td>
+                            <td>Mass of tray + wet soil (Phase 4)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">w2</td>
+                            <td>Mass of tray + dry soil (Phase 4)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">MC_actual</td>
+                            <td>Actual moisture content (%) after compaction</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">dryDensity</td>
+                            <td>Dry density Dd = 100*p/(100+MC_actual) (Phase 5)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">OMC</td>
+                            <td>Optimum moisture content at maximum dry density (Phase 6)</td>
+                        </tr>
+                        <tr>
+                            <td class="px-2">MDD</td>
+                            <td>Maximum dry density (Phase 6)</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full border border-gray-300">
+                        <thead class="bg-gray-200 text-sm">
+                            <tr>
+                                <th class="p-2">Trial</th>
+                                <th class="p-2">Mass of Tray(M)</th>
+                                <th class="p-2">Mass of tray & wet Soil(m1)</th>
+                                <th class="p-2">Mass of Tray & Dry Soil(m2)</th>
+                                <th class="p-2">Mass of mould & Blend (m2)</th>
+                                <th class="p-2">Mass of tray(W)</th>
+                                <th class="p-2">Mass of tray & wet soil(w1)</th>
+                                <th class="p-2">Mass of tray & dry soil (w2)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table"></tbody>
+                    </table>
+                </div>
+
+                <div class="mt-4 flex gap-3">
+                    <button onclick="addRow()" class="bg-blue-500 text-white px-4 py-2 rounded">Add Row</button>
+                    <button onclick="calculate()" class="bg-green-500 text-white px-4 py-2 rounded">Calculate</button>
+                </div>
+
+                <h3 id="result" class="mt-4 font-semibold"></h3>
+                <div id="plot" class="mt-6"></div>
+            </div>
+        </div>
+
+        <script>
+            // PHASE FUNCTIONS
+            function phase1(M, m1, m2) {
+                const Mm = m1 - m2; // Mass of moisture
+                const Md = m2 - M; // Mass of dry soil
+                const MC_initial = (Mm / Md) * 100;
+                return { Mm, Md, MC_initial };
+            }
+
+            function phase2(M_wet, MC_initial, targetMC) {
+                const M_dry = (M_wet * 100) / (100 + MC_initial);
+                const W_add = ((targetMC - MC_initial) * M_dry) / 100;
+                return { M_dry, W_add };
+            }
+
+            function phase3(mouldMass, mouldPlusSoil, volume) {
+                const M = mouldPlusSoil - mouldMass;
+                const bulkDensity = M / volume;
+                return { M, bulkDensity };
+            }
+
+            function phase4(W, w1, w2) {
+                const Mm = w1 - w2;
+                const Md = w2 - W;
+                const MC_actual = (Mm / Md) * 100;
+                return { Mm, Md, MC_actual };
+            }
+
+            function phase5(bulkDensity, MC_actual) {
+                return (bulkDensity * 100) / (100 + MC_actual);
+            }
+
+            function phase6(results) {
+                let max = results[0];
+                for (let r of results) if (r.dryDensity > max.dryDensity) max = r;
+                return { OMC: max.MC_actual, MDD: max.dryDensity };
+            }
+
+            // UI LOGIC
+            const mouldMass = 4214.7;
+            const volume = 999.3;
+            let table = document.getElementById("table");
+
+            function addRow() {
+                let row = document.createElement("tr");
+                row.innerHTML = `
+                    <td class="p-2">${table.rows.length + 1}</td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                    <td><input class="w-full border" type="number"></td>
+                `;
+                table.appendChild(row);
+            }
+
+            for (let i = 0; i < 5; i++) addRow();
+
+            function calculate() {
+                let results = [];
+                for (let row of table.rows) {
+                    let M = parseFloat(row.cells[1].children[0].value);
+                    let m1 = parseFloat(row.cells[2].children[0].value);
+                    let m2 = parseFloat(row.cells[3].children[0].value);
+                    let mouldSoil = parseFloat(row.cells[4].children[0].value);
+                    let W = parseFloat(row.cells[5].children[0].value);
+                    let w1 = parseFloat(row.cells[6].children[0].value);
+                    let w2 = parseFloat(row.cells[7].children[0].value);
+
+                    if ([M, m1, m2, mouldSoil, W, w1, w2].some(isNaN)) continue;
+
+                    const p1 = phase1(M, m1, m2);
+                    const p3 = phase3(mouldMass, mouldSoil, volume);
+                    const p4 = phase4(W, w1, w2);
+                    const dryDensity = phase5(p3.bulkDensity, p4.MC_actual);
+
+                    results.push({ MC_actual: p4.MC_actual, dryDensity });
+                }
+
+                if (results.length < 3) {
+                    alert("Need at least 3 valid rows");
+                    return;
+                }
+
+                const { OMC, MDD } = phase6(results);
+                document.getElementById("result").innerHTML = `OMC: ${OMC.toFixed(2)}% | MDD: ${MDD.toFixed(4)}`;
+
+                let xs = results.map((r) => r.MC_actual);
+                let ys = results.map((r) => r.dryDensity);
+                let reg = regression.polynomial(
+                    xs.map((x, i) => [x, ys[i]]),
+                    { order: 2 },
+                );
+                let [c, b, a] = reg.equation;
+
+                let curveX = [],
+                    curveY = [];
+                let min = Math.min(...xs),
+                    max = Math.max(...xs);
+                for (let x = min; x <= max; x += 0.1) {
+                    curveX.push(x);
+                    curveY.push(a * x * x + b * x + c);
+                }
+
+                Plotly.newPlot("plot", [
+                    { x: xs, y: ys, mode: "markers", name: "Data" },
+                    { x: curveX, y: curveY, mode: "lines", name: "Curve" },
+                    { x: [OMC], y: [MDD], mode: "markers", name: "OMC" },
+                ]);
+            }
+        </script>
+    </body>
+</html>
